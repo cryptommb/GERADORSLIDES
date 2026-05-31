@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Presentation Generator - MVP</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: #333; overflow: hidden; }
+    .container { display: flex; height: 100vh; }
+    .form-panel { width: 360px; background: #fff; padding: 24px; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,.1); display: none; }
+    .form-panel.active { display: flex; flex-direction: column; }
+    .form-panel h2 { font-size: 18px; margin-bottom: 20px; color: #667eea; }
+    .form-group { margin-bottom: 16px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 700; color: #666; margin-bottom: 6px; text-transform: uppercase; }
+    .form-group input, .form-group textarea, .form-group select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 14px; font-family: inherit; }
+    .form-group textarea { resize: vertical; min-height: 60px; }
+    .btn-generate, .btn, .btn-open-form { border: none; cursor: pointer; font-weight: 700; }
+    .btn-generate { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 12px; border-radius: 6px; font-size: 14px; margin-top: 20px; transition: transform .2s; }
+    .btn-generate:hover { transform: translateY(-2px); }
+    .btn-generate:disabled { opacity: .6; cursor: not-allowed; transform: none; }
+    .spinner { display: inline-block; width: 20px; height: 20px; border: 3px solid rgba(102,126,234,.2); border-top-color: #667eea; border-radius: 50%; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .editor-panel { flex: 1; display: flex; flex-direction: column; background: white; }
+    .editor-header { background: #f8f9fa; padding: 16px 24px; border-bottom: 1px solid #e0e0e0; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .editor-title { font-size: 16px; font-weight: 700; }
+    .editor-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .btn { background: #667eea; color: white; padding: 8px 16px; border-radius: 4px; font-size: 12px; }
+    .btn:hover { background: #764ba2; }
+    .btn.secondary { background: #e0e0e0; color: #333; }
+    .btn.secondary:hover { background: #d0d0d0; }
+    .btn.small { padding: 6px 12px; font-size: 11px; }
+    .editor-content { display: flex; flex: 1; gap: 20px; padding: 20px; overflow: hidden; }
+    .sidebar { width: 140px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .slide-thumbnail { width: 100%; aspect-ratio: 16/9; background: #f0f0f0; border: 2px solid #ddd; border-radius: 6px; cursor: pointer; padding: 8px; font-size: 10px; color: #666; display: flex; align-items: center; justify-content: center; text-align: center; transition: all .2s; overflow: hidden; }
+    .slide-thumbnail:hover, .slide-thumbnail.active { border-color: #667eea; }
+    .slide-thumbnail.active { background: #667eea; color: white; font-weight: 700; }
+    .slide-view { flex: 1; display: flex; align-items: center; justify-content: center; background: #f8f9fa; border-radius: 8px; overflow: hidden; }
+    .slide { width: 90%; max-width: 1000px; aspect-ratio: 16/9; background: white; border-radius: 8px; box-shadow: 0 20px 60px rgba(0,0,0,.15); display: flex; flex-direction: column; padding: 60px; position: relative; overflow: hidden; }
+    .slide.theme-corporate { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+    .slide.theme-minimal { background: white; color: #333; border: 1px solid #e0e0e0; }
+    .slide.theme-dark { background: #1a1a1a; color: white; }
+    .slide.theme-green { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); color: white; }
+    .slide-image { position: absolute; top: 0; right: 0; width: 40%; height: 100%; object-fit: cover; opacity: .8; }
+    .slide-content { flex: 1; display: flex; flex-direction: column; justify-content: center; position: relative; z-index: 2; max-width: 60%; }
+    .slide-title { font-size: 48px; font-weight: 700; margin-bottom: 20px; line-height: 1.2; min-height: 60px; }
+    .slide-subtitle { font-size: 24px; opacity: .9; margin-bottom: 30px; line-height: 1.4; min-height: 40px; }
+    .slide-bullets { list-style: none; }
+    .slide-bullets li { font-size: 18px; margin-bottom: 12px; padding-left: 25px; position: relative; line-height: 1.4; }
+    .slide-bullets li:before { content: "▪"; position: absolute; left: 0; color: rgba(255,255,255,.7); }
+    .slide.theme-minimal .slide-bullets li:before { color: #667eea; }
+    .slide-nav { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; color: #666; font-size: 12px; padding: 0 20px 20px; }
+    .nav-btn { background: #667eea; color: white; border: none; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; font-size: 18px; }
+    .nav-btn:disabled { background: #ddd; cursor: not-allowed; }
+    .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 1000; align-items: center; justify-content: center; }
+    .modal.active { display: flex; }
+    .modal-content { background: white; padding: 30px; border-radius: 12px; max-width: 500px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+    .modal-content h3 { margin-bottom: 20px; }
+    .modal-content input { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; margin-bottom: 15px; font-size: 14px; }
+    .modal-buttons { display: flex; gap: 10px; justify-content: flex-end; }
+    .presentation-mode { display: none; position: fixed; inset: 0; background: #000; z-index: 999; align-items: center; justify-content: center; }
+    .presentation-mode.active { display: flex; }
+    .presentation-slide { width: 95%; height: 95%; background: white; border-radius: 8px; }
+    .close-presentation { position: absolute; top: 20px; right: 20px; background: white; border: none; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; font-size: 24px; z-index: 1001; }
+    .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: #999; gap: 20px; width: 100%; }
+    .empty-state-icon { font-size: 64px; opacity: .3; }
+    .empty-state-text { font-size: 16px; text-align: center; }
+    .btn-open-form { background: #667eea; color: white; padding: 12px 24px; border-radius: 6px; }
+    .saved-drawer { position: fixed; right: 16px; bottom: 16px; width: min(420px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; background: white; border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.25); padding: 16px; display: none; z-index: 1100; }
+    .saved-drawer.active { display: block; }
+    .saved-item { padding: 12px; border: 1px solid #e5e5e5; border-radius: 8px; margin-bottom: 10px; display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .saved-item-title { font-weight: 700; font-size: 14px; }
+    .saved-item-meta { font-size: 12px; color: #666; }
+    .image-preview { margin-top: 8px; max-width: 100%; height: 120px; object-fit: cover; border-radius: 8px; display: none; }
+    ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: #ddd; border-radius: 4px; }
+    @media (max-width: 1024px) { .form-panel { width: 280px; } .slide { padding: 40px; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="form-panel" id="formPanel">
+      <h2>Criar Apresentação</h2>
+      <div class="form-group"><label>API Key Claude (já inserida) ✓</label><input type="password" id="apiKey" disabled style="background:#f0f0f0;color:#999;"></div>
+      <div class="form-group"><label>Nome da Empresa</label><input type="text" id="companyName" placeholder="Ex: Acme Corp"></div>
+      <div class="form-group"><label>Segmento</label><input type="text" id="segment" placeholder="Ex: Consultoria"></div>
+      <div class="form-group"><label>Objetivo da Apresentação</label><textarea id="objective" placeholder="Ex: Apresentar nova solução..."></textarea></div>
+      <div class="form-group"><label>Público-alvo</label><input type="text" id="audience" placeholder="Ex: CTOs, Gestores"></div>
+      <div class="form-group"><label>Quantidade de Slides</label><select id="slideCount"><option value="5">5 slides</option><option value="8">8 slides</option><option value="10">10 slides</option></select></div>
+      <div class="form-group"><label>Tom da Apresentação</label><select id="tone"><option value="corporativo">Corporativo</option><option value="inovador">Inovador</option><option value="consultivo">Consultivo</option></select></div>
+      <div class="form-group"><label>Serviços/Produtos</label><textarea id="services" placeholder="Ex: Consultoria, Desenvolvimento..."></textarea></div>
+      <div class="form-group"><label>Problema do Cliente</label><textarea id="problem" placeholder="Ex: Falta de automação..."></textarea></div>
+      <div class="form-group"><label>Solução Oferecida</label><textarea id="solution" placeholder="Ex: Plataforma integrada..."></textarea></div>
+      <div class="form-group"><label>Diferenciais</label><textarea id="differentials" placeholder="Ex: IA integrada, suporte 24/7..."></textarea></div>
+      <div class="form-group"><label>Imagem da Apresentação</label><input type="file" id="slideImageFile" accept="image/*"><img id="imagePreview" class="image-preview" alt="Prévia da imagem"></div>
+      <button class="btn-generate" id="generateBtn" onclick="generatePresentation()">Gerar Apresentação</button>
+    </div>
+
+    <div class="editor-panel">
+      <div class="editor-header">
+        <span class="editor-title" id="editorTitle">Nova Apresentação</span>
+        <div class="editor-controls">
+          <button class="btn secondary small" onclick="toggleFormPanel()">📋 Dados</button>
+          <button class="btn secondary small" onclick="toggleSavedDrawer()">🗂️ Slides salvos</button>
+          <button class="btn secondary small" onclick="saveAndDownload()">💾 Salvar e baixar</button>
+          <button class="btn small" onclick="startPresentation()">▶ Apresentar</button>
+        </div>
+      </div>
+      <div class="editor-content" id="editorContent">
+        <div class="empty-state">
+          <div class="empty-state-icon">📊</div>
+          <div class="empty-state-text">Nenhuma apresentação carregada</div>
+          <button class="btn-open-form" onclick="toggleFormPanel()">Criar Apresentação</button>
+        </div>
+      </div>
+      <div class="slide-nav" id="slideNav" style="display:none;">
+        <button class="nav-btn" id="prevBtn" onclick="previousSlide()">←</button>
+        <span id="slideCounter">1 / 1</span>
+        <button class="nav-btn" id="nextBtn" onclick="nextSlide()">→</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="settingsModal">
+    <div class="modal-content">
+      <h3>⚙️ Configurações</h3>
+      <label style="display:block;font-weight:700;margin-bottom:10px;">API Key Claude</label>
+      <input type="password" id="settingsApiKey" placeholder="sk-ant-...">
+      <div class="modal-buttons">
+        <button class="btn secondary" onclick="closeSettings()">Cancelar</button>
+        <button class="btn" onclick="saveSettings()">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="presentation-mode" id="presentationMode">
+    <button class="close-presentation" onclick="endPresentation()">×</button>
+    <div class="presentation-slide" id="presentationSlide"></div>
+  </div>
+
+  <div class="saved-drawer" id="savedDrawer">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <strong>Slides salvos</strong>
+      <button class="btn secondary small" onclick="toggleSavedDrawer()">Fechar</button>
+    </div>
+    <div id="savedList"></div>
+  </div>
+
+  <script>
+    let currentPresentation = null;
+    let currentSlideIndex = 0;
+    let apiKey = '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';
+    let uploadedImageDataUrl = '';
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('apiKey').value = '••••••••';
+      loadFromLocalStorage();
+      applyTheme('corporate');
+      setupImageUpload();
+      renderSavedList();
+    });
+
+    function setupImageUpload() {
+      const fileInput = document.getElementById('slideImageFile');
+      const preview = document.getElementById('imagePreview');
+      fileInput.addEventListener('change', () => {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) {
+          uploadedImageDataUrl = '';
+          preview.style.display = 'none';
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          uploadedImageDataUrl = reader.result;
+          preview.src = uploadedImageDataUrl;
+          preview.style.display = 'block';
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function toggleFormPanel() { document.getElementById('formPanel').classList.toggle('active'); }
+    function toggleSavedDrawer() { document.getElementById('savedDrawer').classList.toggle('active'); renderSavedList(); }
+
+    function getSavedPresentations() { return JSON.parse(localStorage.getItem('savedPresentations') || '[]'); }
+    function setSavedPresentations(items) { localStorage.setItem('savedPresentations', JSON.stringify(items)); }
+
+    async function generatePresentation() {
+      const generateBtn = document.getElementById('generateBtn');
+      generateBtn.disabled = true;
+      generateBtn.innerHTML = '<div class="spinner"></div>';
+      const formData = {
+        company: document.getElementById('companyName').value || 'Empresa',
+        segment: document.getElementById('segment').value || 'Consultoria',
+        objective: document.getElementById('objective').value || 'Apresentar solução',
+        audience: document.getElementById('audience').value || 'Executivos',
+        slideCount: document.getElementById('slideCount').value || '5',
+        tone: document.getElementById('tone').value || 'corporativo',
+        services: document.getElementById('services').value || 'Serviços',
+        problem: document.getElementById('problem').value || 'Desafios atuais',
+        solution: document.getElementById('solution').value || 'Solução inovadora',
+        differentials: document.getElementById('differentials').value || 'Qualidade superior'
+      };
+      try {
+        const requestBody = {
+          model: 'claude-3-5-haiku-20241022',
+          max_tokens: 1500,
+          messages: [{
+            role: 'user',
+            content: `Generate ONLY valid JSON. Create ${formData.slideCount} slides about ${formData.company} (${formData.segment}). Objective: ${formData.objective}. Audience: ${formData.audience}. Services: ${formData.services}. Problem: ${formData.problem}. Solution: ${formData.solution}. Differentials: ${formData.differentials}. Include at least one slide with a suggested image keyword. Return ONLY this JSON structure: {"theme":"corporate","slides":[{"title":"Title","subtitle":"Subtitle","bullets":["point1","point2"],"image":"keyword or empty string"}]}`
+          }]
+        };
+        const response = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+          body: JSON.stringify(requestBody)
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`);
+        const data = await response.json();
+        let content = (data.content && data.content[0] && data.content[0].text) || '';
+        content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+        currentPresentation = JSON.parse(content);
+        if (!currentPresentation.slides || !Array.isArray(currentPresentation.slides)) throw new Error('JSON não contém slides válidos');
+        currentPresentation.company = formData.company;
+        if (!currentPresentation.theme) currentPresentation.theme = formData.tone === 'inovador' ? 'green' : (formData.tone === 'consultivo' ? 'minimal' : 'corporate');
+        if (currentPresentation.slides.length) {
+          currentPresentation.slides[0].imageDataUrl = uploadedImageDataUrl || '';
+        }
+        currentSlideIndex = 0;
+        localStorage.setItem('lastPresentation', JSON.stringify(currentPresentation));
+        localStorage.setItem('currentSlide', '0');
+        renderPresentation();
+        clearMainWorkspace();
+        toggleFormPanel();
+        alert('✅ Apresentação gerada com sucesso!');
+      } catch (error) {
+        alert('❌ Erro: ' + error.message);
+      } finally {
+        generateBtn.disabled = false;
+        generateBtn.textContent = 'Gerar Apresentação';
+      }
+    }
+
+    function clearMainWorkspace() {
+      document.getElementById('companyName').value = '';
+      document.getElementById('segment').value = '';
+      document.getElementById('objective').value = '';
+      document.getElementById('audience').value = '';
+      document.getElementById('services').value = '';
+      document.getElementById('problem').value = '';
+      document.getElementById('solution').value = '';
+      document.getElementById('differentials').value = '';
+      document.getElementById('slideImageFile').value = '';
+      document.getElementById('imagePreview').style.display = 'none';
+      uploadedImageDataUrl = '';
+    }
+
+    function renderPresentation() {
+      if (!currentPresentation || !currentPresentation.slides) return;
+      document.getElementById('editorContent').innerHTML = '<div class="sidebar" id="sidebar"></div><div class="slide-view" id="slideView"></div>';
+      const sidebar = document.getElementById('sidebar');
+      currentPresentation.slides.forEach((slide, index) => {
+        const thumb = document.createElement('div');
+        thumb.className = 'slide-thumbnail' + (index === 0 ? ' active' : '');
+        thumb.textContent = (slide.title || 'Slide').substring(0, 18);
+        thumb.onclick = () => goToSlide(index);
+        sidebar.appendChild(thumb);
+      });
+      document.getElementById('slideNav').style.display = 'flex';
+      document.getElementById('editorTitle').textContent = currentPresentation.company || currentPresentation.theme || 'Apresentação';
+      renderSlide();
+    }
+
+    function resolveSlideImage(slide) {
+      if (slide.imageDataUrl) return slide.imageDataUrl;
+      if (slide.image) return `https://source.unsplash.com/featured/?${encodeURIComponent(slide.image)}`;
+      return '';
+    }
+
+    function renderSlide() {
+      const slide = currentPresentation.slides[currentSlideIndex];
+      const slideView = document.getElementById('slideView');
+      const bulletsHTML = Array.isArray(slide.bullets) ? `<ul class="slide-bullets">${slide.bullets.map(b => `<li contenteditable="true">${b}</li>`).join('')}</ul>` : '';
+      const imageUrl = resolveSlideImage(slide);
+      const theme = currentPresentation.theme || 'corporate';
+      slideView.innerHTML = `<div class="slide theme-${theme}">${imageUrl ? `<img src="${imageUrl}" class="slide-image" alt="Imagem do slide" onerror="this.style.display='none'">` : ''}<div class="slide-content"><h1 class="slide-title" contenteditable="true">${slide.title || ''}</h1>${slide.subtitle ? `<h2 class="slide-subtitle" contenteditable="true">${slide.subtitle}</h2>` : ''}${bulletsHTML}</div></div>`;
+      updateNavigation();
+      updateThumbnails();
+      updateCounter();
+      showPresentationSlide();
+    }
+
+    function nextSlide() { if (currentSlideIndex < currentPresentation.slides.length - 1) { currentSlideIndex++; renderSlide(); } }
+    function previousSlide() { if (currentSlideIndex > 0) { currentSlideIndex--; renderSlide(); } }
+    function goToSlide(index) { currentSlideIndex = index; renderSlide(); }
+    function updateNavigation() { document.getElementById('prevBtn').disabled = currentSlideIndex === 0; document.getElementById('nextBtn').disabled = currentSlideIndex === currentPresentation.slides.length - 1; }
+    function updateThumbnails() { document.querySelectorAll('.slide-thumbnail').forEach((thumb, index) => thumb.classList.toggle('active', index === currentSlideIndex)); }
+    function updateCounter() { document.getElementById('slideCounter').textContent = `${currentSlideIndex + 1} / ${currentPresentation.slides.length}`; }
+
+    function startPresentation() { if (!currentPresentation) return; document.getElementById('presentationMode').classList.add('active'); showPresentationSlide(); }
+    function endPresentation() { document.getElementById('presentationMode').classList.remove('active'); }
+    function showPresentationSlide() {
+      if (!currentPresentation) return;
+      const slide = currentPresentation.slides[currentSlideIndex];
+      const presentationSlide = document.getElementById('presentationSlide');
+      const theme = currentPresentation.theme || 'corporate';
+      const imageUrl = resolveSlideImage(slide);
+      const bulletsHTML = Array.isArray(slide.bullets) ? `<ul class="slide-bullets">${slide.bullets.map(b => `<li>${b}</li>`).join('')}</ul>` : '';
+      presentationSlide.innerHTML = `<div class="slide theme-${theme}" style="width:100%;height:100%;aspect-ratio:auto;">${imageUrl ? `<img src="${imageUrl}" class="slide-image" alt="Imagem do slide" onerror="this.style.display='none'">` : ''}<div class="slide-content"><h1 class="slide-title">${slide.title || ''}</h1>${slide.subtitle ? `<h2 class="slide-subtitle">${slide.subtitle}</h2>` : ''}${bulletsHTML}</div></div>`;
+    }
+
+    function applyTheme(themeName) { if (currentPresentation) { currentPresentation.theme = themeName; renderSlide(); saveToLocalStorage(); } }
+    function saveToLocalStorage() {
+      if (!currentPresentation) return;
+      localStorage.setItem('lastPresentation', JSON.stringify(currentPresentation));
+      localStorage.setItem('currentSlide', currentSlideIndex.toString());
+      renderSavedList();
+      alert('Apresentação salva!');
+    }
+    function loadFromLocalStorage() { const saved = localStorage.getItem('lastPresentation'); if (saved) { currentPresentation = JSON.parse(saved); currentSlideIndex = parseInt(localStorage.getItem('currentSlide') || '0'); renderPresentation(); } }
+
+    function saveAndDownload() {
+      if (!currentPresentation) { alert('Gere ou carregue uma apresentação primeiro.'); return; }
+      saveToLocalStorage();
+      persistSavedPresentation();
+      const blob = new Blob([JSON.stringify(currentPresentation, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(currentPresentation.company || 'apresentacao').replace(/[^a-z0-9-_]+/gi, '_').toLowerCase()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      clearMainWorkspace();
+      currentPresentation = null;
+      currentSlideIndex = 0;
+      document.getElementById('editorTitle').textContent = 'Nova Apresentação';
+      document.getElementById('editorContent').innerHTML = '<div class="empty-state"><div class="empty-state-icon">📊</div><div class="empty-state-text">Apresentação salva e baixada. A tela foi liberada para um novo projeto.</div><button class="btn-open-form" onclick="toggleFormPanel()">Criar Apresentação</button></div>';
+      document.getElementById('slideNav').style.display = 'none';
+    }
+
+    function renderSavedList() {
+      const list = document.getElementById('savedList');
+      const items = getSavedPresentations();
+      if (!items.length) { list.innerHTML = '<div style="color:#777;font-size:14px;">Nenhuma apresentação salva ainda.</div>'; return; }
+      list.innerHTML = items.map((item, index) => `
+        <div class="saved-item">
+          <div>
+            <div class="saved-item-title">${item.company || 'Apresentação'}</div>
+            <div class="saved-item-meta">${item.savedAt ? new Date(item.savedAt).toLocaleString('pt-BR') : 'Sem data'}</div>
+          </div>
+          <button class="btn small" onclick="loadSavedPresentation(${index})">Abrir</button>
+        </div>`).join('');
+    }
+
+    function loadSavedPresentation(index) {
+      const items = getSavedPresentations();
+      const item = items[index];
+      if (!item) return;
+      currentPresentation = item.presentation;
+      currentSlideIndex = 0;
+      renderPresentation();
+      document.getElementById('savedDrawer').classList.remove('active');
+    }
+
+    function persistSavedPresentation() {
+      if (!currentPresentation) return;
+      const items = getSavedPresentations();
+      items.unshift({ company: currentPresentation.company || document.getElementById('companyName').value || 'Apresentação', savedAt: new Date().toISOString(), presentation: currentPresentation });
+      setSavedPresentations(items.slice(0, 20));
+      renderSavedList();
+    }
+
+    function saveSettings() {
+      const newKey = document.getElementById('settingsApiKey').value;
+      if (newKey) { apiKey = newKey; localStorage.setItem('apiKey', newKey); document.getElementById('apiKey').value = newKey; closeSettings(); alert('Configurações salvas!'); }
+    }
+    function openSettings() { document.getElementById('settingsModal').classList.add('active'); document.getElementById('settingsApiKey').value = apiKey; }
+    function closeSettings() { document.getElementById('settingsModal').classList.remove('active'); }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'n' && e.ctrlKey) toggleFormPanel();
+      if (e.key === 's' && e.ctrlKey) { e.preventDefault(); saveToLocalStorage(); }
+      if (e.key === 'Escape') endPresentation();
+    });
+  </script>
+</body>
+</html>
